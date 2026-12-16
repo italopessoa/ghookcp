@@ -7,6 +7,8 @@ import {
 
 const HUB_URL = (process.env.GH_HUB_URL ?? "http://127.0.0.1:8788").replace(/\/+$/, "");
 const SESSION_ID = crypto.randomUUID();
+const POLL_MODE =
+  process.env.GH_MCP_MODE?.toLowerCase() === "poll" || process.argv.includes("--no-stream");
 
 function normalizeGitRemote(remoteUrl: string): string | null {
   const trimmed = remoteUrl.trim().replace(/\.git$/, "");
@@ -99,46 +101,210 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
         },
       },
     },
+    {
+      name: "poll_webhooks",
+      description:
+        "Drain and return any pending buffered GitHub webhook events matching the active (or provided) filters, marking them delivered.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          repos: {
+            type: "array",
+            items: { type: "string" },
+            description: "Optional override list of owner/repo slugs.",
+          },
+          actors: {
+            type: "array",
+            items: { type: "string" },
+            description: "Optional override list of GitHub usernames.",
+          },
+          events: {
+            type: "array",
+            items: { type: "string" },
+            description: "Optional override list of GitHub event types.",
+          },
+          limit: {
+            type: "number",
+            description: "Maximum number of pending events to return (default 50).",
+          },
+        },
+      },
+    },
+    {
+      name: "list_recent_webhooks",
+      description:
+        "List recent GitHub webhook events (pending and delivered) without draining them.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          repos: {
+            type: "array",
+            items: { type: "string" },
+            description: "Optional override list of owner/repo slugs.",
+          },
+          actors: {
+            type: "array",
+            items: { type: "string" },
+            description: "Optional override list of GitHub usernames.",
+          },
+          events: {
+            type: "array",
+            items: { type: "string" },
+            description: "Optional override list of GitHub event types.",
+          },
+          limit: {
+            type: "number",
+            description: "Maximum number of recent events to return (default 20).",
+          },
+        },
+      },
+    },
   ],
 }));
 
 server.setRequestHandler(CallToolRequestSchema, async (request) => {
-  if (request.params.name !== "set_webhook_filters") {
-    throw new Error(`Unknown tool: ${request.params.name}`);
-  }
-
+  const { name } = request.params;
   const args = (request.params.arguments ?? {}) as {
     repos?: string[];
     actors?: string[];
     events?: string[];
+    limit?: number;
   };
 
-  if (Array.isArray(args.repos)) activeRepos = args.repos;
-  if (Array.isArray(args.actors)) activeActors = args.actors;
-  if (Array.isArray(args.events)) activeEvents = args.events;
+  if (name === "set_webhook_filters") {
+    if (Array.isArray(args.repos)) activeRepos = args.repos;
+    if (Array.isArray(args.actors)) activeActors = args.actors;
+    if (Array.isArray(args.events)) activeEvents = args.events;
 
-  const res = await fetch(`${HUB_URL}/sessions/${encodeURIComponent(SESSION_ID)}/filters`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      repos: activeRepos,
-      actors: activeActors,
-      events: activeEvents,
-    }),
-  });
+    if (POLL_MODE) {
+      return {
+        content: [
+          {
+            type: "text",
+            text: `Updated local poll filters: ${JSON.stringify({
+              repos: activeRepos,
+              actors: activeActors,
+              events: activeEvents,
+            })}`,
+          },
+        ],
+      };
+    }
 
-  if (!res.ok) {
-    const text = await res.text();
+    const res = await fetch(`${HUB_URL}/sessions/${encodeURIComponent(SESSION_ID)}/filters`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        repos: activeRepos,
+        actors: activeActors,
+        events: activeEvents,
+      }),
+    });
+
+    if (!res.ok) {
+      const text = await res.text();
+      return {
+        isError: true,
+        content: [{ type: "text", text: `Failed to update filters: ${res.status} ${text}` }],
+      };
+    }
+
+    const data = await res.json();
     return {
-      isError: true,
-      content: [{ type: "text", text: `Failed to update filters: ${res.status} ${text}` }],
+      content: [{ type: "text", text: `Updated webhook filters: ${JSON.stringify(data)}` }],
     };
   }
 
-  const data = await res.json();
-  return {
-    content: [{ type: "text", text: `Updated webhook filters: ${JSON.stringify(data)}` }],
-  };
+  if (name === "poll_webhooks") {
+    const res = await fetch(`${HUB_URL}/events/drain`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        repos: Array.isArray(args.repos) ? args.repos : activeRepos,
+        actors: Array.isArray(args.actors) ? args.actors : activeActors,
+        events: Array.isArray(args.events) ? args.events : activeEvents,
+        limit: args.limit ?? 50,
+      }),
+    });
+
+    if (!res.ok) {
+      const text = await res.text();
+      return {
+        isError: true,
+        content: [{ type: "text", text: `Failed to poll webhooks: ${res.status} ${text}` }],
+      };
+    }
+
+    const data = (await res.json()) as {
+      events: Array<{
+        id: number;
+        repo: string;
+        event_type: string;
+        action: string;
+        toon_payload: string;
+      }>;
+    };
+
+    if (!data.events.length) {
+      return { content: [{ type: "text", text: "No pending webhook events." }] };
+    }
+
+    const formatted = data.events
+      .map(
+        (e) =>
+          `<gh-webhook id="${e.id}" repo="${e.repo}" event="${e.event_type}" action="${e.action}">\n${e.toon_payload}\n</gh-webhook>`
+      )
+      .join("\n\n");
+
+    return { content: [{ type: "text", text: formatted }] };
+  }
+
+  if (name === "list_recent_webhooks") {
+    const repos = Array.isArray(args.repos) ? args.repos : activeRepos;
+    const actors = Array.isArray(args.actors) ? args.actors : activeActors;
+    const events = Array.isArray(args.events) ? args.events : activeEvents;
+    const params = new URLSearchParams({
+      repos: repos.join(","),
+      actors: actors.join(","),
+      events: events.join(","),
+      limit: String(args.limit ?? 20),
+    });
+
+    const res = await fetch(`${HUB_URL}/events/recent?${params.toString()}`);
+    if (!res.ok) {
+      const text = await res.text();
+      return {
+        isError: true,
+        content: [{ type: "text", text: `Failed to list recent webhooks: ${res.status} ${text}` }],
+      };
+    }
+
+    const data = (await res.json()) as {
+      events: Array<{
+        id: number;
+        repo: string;
+        event_type: string;
+        action: string;
+        status: string;
+        toon_payload: string;
+      }>;
+    };
+
+    if (!data.events.length) {
+      return { content: [{ type: "text", text: "No recent webhook events found." }] };
+    }
+
+    const formatted = data.events
+      .map(
+        (e) =>
+          `<gh-webhook id="${e.id}" status="${e.status}" repo="${e.repo}" event="${e.event_type}" action="${e.action}">\n${e.toon_payload}\n</gh-webhook>`
+      )
+      .join("\n\n");
+
+    return { content: [{ type: "text", text: formatted }] };
+  }
+
+  throw new Error(`Unknown tool: ${name}`);
 });
 
 async function connectSseLoop(): Promise<void> {
@@ -219,8 +385,10 @@ async function connectSseLoop(): Promise<void> {
 async function main(): Promise<void> {
   const transport = new StdioServerTransport();
   await server.connect(transport);
-  console.error("[gh-mcp] MCP stdio server started");
-  void connectSseLoop();
+  console.error(`[gh-mcp] MCP stdio server started (mode=${POLL_MODE ? "poll" : "channel"})`);
+  if (!POLL_MODE) {
+    void connectSseLoop();
+  }
 }
 
 main().catch((err) => {

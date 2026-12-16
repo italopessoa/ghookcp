@@ -1,0 +1,18 @@
+{
+  "gh-webhooks": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "bun run <PATH_TO_REPO>/agy-hook.ts",
+        "timeout": 5
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "bun run <PATH_TO_REPO>/agy-hook.ts",
+        "timeout": 5
+      }
+    ]
+  }
+}

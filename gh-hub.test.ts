@@ -167,4 +167,49 @@ describe("gh-hub", () => {
 
     controller.abort();
   });
+
+  test("drains pending events via POST /events/drain and lists via GET /events/recent", async () => {
+    const res = await postWebhook("pull_request_review", {
+      action: "submitted",
+      repository: { full_name: "acme/agy" },
+      sender: { login: "bob" },
+      pull_request: {
+        number: 7,
+        user: { login: "alice" },
+        html_url: "https://github.com/acme/agy/pull/7",
+      },
+      review: {
+        user: { login: "bob" },
+        state: "changes_requested",
+        body: "Please add a unit test.",
+        html_url: "https://github.com/acme/agy/pull/7#pullrequestreview-1",
+      },
+    });
+    expect(res.status).toBe(200);
+
+    const drain1 = await fetch(`${HUB_URL}/events/drain`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ repos: ["acme/agy"], actors: ["alice"] }),
+    });
+    expect(drain1.status).toBe(200);
+    const data1 = (await drain1.json()) as { events: Array<{ event_type: string; status: string }> };
+    expect(data1.events.length).toBe(1);
+    expect(data1.events[0].event_type).toBe("pull_request_review");
+    expect(data1.events[0].status).toBe("delivered");
+
+    const drain2 = await fetch(`${HUB_URL}/events/drain`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ repos: ["acme/agy"], actors: ["alice"] }),
+    });
+    const data2 = (await drain2.json()) as { events: unknown[] };
+    expect(data2.events.length).toBe(0);
+
+    const recent = await fetch(`${HUB_URL}/events/recent?repos=acme/agy&actors=alice&limit=5`);
+    expect(recent.status).toBe(200);
+    const recentData = (await recent.json()) as { events: Array<{ event_type: string }> };
+    expect(recentData.events.length).toBe(1);
+    expect(recentData.events[0].event_type).toBe("pull_request_review");
+  });
 });

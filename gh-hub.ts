@@ -56,6 +56,9 @@ const sweepExpiredStmt = db.prepare(`DELETE FROM events WHERE created_at < ?`);
 const selectPendingStmt = db.prepare(`
   SELECT * FROM events WHERE status = 'pending' ORDER BY id ASC
 `);
+const selectRecentStmt = db.prepare(`
+  SELECT * FROM events ORDER BY id DESC LIMIT ?
+`);
 
 const sessions = new Map<string, Session>();
 const encoder = new TextEncoder();
@@ -222,13 +225,20 @@ function extractAndFilter(eventType: string, payload: Record<string, any>): Extr
   }
 }
 
-function sessionMatches(session: Session, row: EventRow): boolean {
-  const repoMatch = session.repos.size === 0 || session.repos.has(row.repo.toLowerCase());
+function matchesFilters(
+  filters: { repos: Set<string>; actors: Set<string>; events: Set<string> },
+  row: EventRow
+): boolean {
+  const repoMatch = filters.repos.size === 0 || filters.repos.has(row.repo.toLowerCase());
   const actorMatch =
-    session.actors.size === 0 || session.actors.has(row.target_actor.toLowerCase());
+    filters.actors.size === 0 || filters.actors.has(row.target_actor.toLowerCase());
   const eventMatch =
-    session.events.size === 0 || session.events.has(row.event_type.toLowerCase());
+    filters.events.size === 0 || filters.events.has(row.event_type.toLowerCase());
   return repoMatch && actorMatch && eventMatch;
+}
+
+function sessionMatches(session: Session, row: EventRow): boolean {
+  return matchesFilters(session, row);
 }
 
 function sendSseEvent(session: Session, row: EventRow): boolean {
@@ -433,6 +443,54 @@ const server = Bun.serve({
         actors: [...session.actors],
         events: [...session.events],
       });
+    }
+
+    if (req.method === "POST" && url.pathname === "/events/drain") {
+      let body: { repos?: string[]; actors?: string[]; events?: string[]; limit?: number } = {};
+      try {
+        const text = await req.text();
+        if (text.trim()) body = JSON.parse(text);
+      } catch {
+        return new Response("Invalid JSON", { status: 400 });
+      }
+
+      sweepExpired();
+
+      const filters = {
+        repos: new Set((body.repos ?? []).map((s) => s.trim().toLowerCase()).filter(Boolean)),
+        actors: new Set((body.actors ?? []).map((s) => s.trim().toLowerCase()).filter(Boolean)),
+        events: new Set((body.events ?? []).map((s) => s.trim().toLowerCase()).filter(Boolean)),
+      };
+      const limit = Math.max(1, Math.min(Number(body.limit ?? 50), 200));
+
+      const pendingRows = selectPendingStmt.all() as EventRow[];
+      const drained: EventRow[] = [];
+      for (const row of pendingRows) {
+        if (drained.length >= limit) break;
+        if (matchesFilters(filters, row)) {
+          markDeliveredStmt.run(row.id);
+          drained.push({ ...row, status: "delivered" });
+        }
+      }
+
+      return Response.json({ ok: true, events: drained });
+    }
+
+    if (req.method === "GET" && url.pathname === "/events/recent") {
+      sweepExpired();
+
+      const filters = {
+        repos: parseCsvSet(url.searchParams.get("repos")),
+        actors: parseCsvSet(url.searchParams.get("actors")),
+        events: parseCsvSet(url.searchParams.get("events")),
+      };
+      const limit = Math.max(1, Math.min(Number(url.searchParams.get("limit") ?? 20), 200));
+
+      const rows = (selectRecentStmt.all(limit * 3) as EventRow[])
+        .filter((row) => matchesFilters(filters, row))
+        .slice(0, limit);
+
+      return Response.json({ ok: true, events: rows });
     }
 
     return new Response("Not found", { status: 404 });
