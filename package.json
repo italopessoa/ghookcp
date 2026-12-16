@@ -11,7 +11,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.12.0",
-    "@toon-format/toon": "^0.1.0"
+    "@toon-format/toon": "latest"
   },
   "devDependencies": {
     "@types/bun": "latest"
