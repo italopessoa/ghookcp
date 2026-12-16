@@ -63,10 +63,17 @@ beforeAll(async () => {
   throw new Error("gh-hub failed to start for tests");
 });
 
-afterAll(() => {
-  hubProc?.kill();
+afterAll(async () => {
+  if (hubProc) {
+    hubProc.kill();
+    await hubProc.exited;
+  }
   if (tempDir) {
-    rmSync(tempDir, { recursive: true, force: true });
+    try {
+      rmSync(tempDir, { recursive: true, force: true });
+    } catch {
+      // Ignore transient Windows file lock on temp dir cleanup
+    }
   }
 });
 
