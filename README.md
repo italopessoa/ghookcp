@@ -120,3 +120,25 @@ bun run demo.ts --repo=owner/repo --actor=your-username
 | `GH_HUB_DB_PATH` | `./queue.sqlite` | SQLite database path |
 | `GITHUB_WEBHOOK_SECRET` | *(unset)* | Optional HMAC SHA-256 secret for `X-Hub-Signature-256` |
 | `GH_ACTOR` | *(auto-detected)* | Override GitHub username in `gh-mcp.ts` |
+
+---
+
+## Setting `GITHUB_WEBHOOK_SECRET` (Optional)
+
+`GITHUB_WEBHOOK_SECRET` is a shared secret you generate yourself so `gh-hub.ts` can verify `X-Hub-Signature-256` headers on incoming webhooks:
+
+1. **Generate a random secret** (PowerShell):
+   ```powershell
+   $env:GITHUB_WEBHOOK_SECRET = -join ((1..32) | ForEach-Object { "{0:x2}" -f (Get-Random -Maximum 256) })
+   ```
+   *(On macOS/Linux: `export GITHUB_WEBHOOK_SECRET=$(openssl rand -hex 32)`)*
+2. **Start `gh-hub.ts`** in the same shell so it reads `GITHUB_WEBHOOK_SECRET`.
+3. **Pass `--secret` to `gh webhook forward`**:
+   ```powershell
+   gh webhook forward `
+     --repo=OWNER/REPO `
+     --events=pull_request,pull_request_review,pull_request_review_comment,issue_comment,workflow_run `
+     --url="http://127.0.0.1:8788/webhook" `
+     --secret="$env:GITHUB_WEBHOOK_SECRET"
+   ```
+   *(If you configured a webhook directly in GitHub Repo/Org **Settings → Webhooks**, paste the same secret into the **Secret** field there.)*
