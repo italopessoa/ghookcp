@@ -30,7 +30,7 @@ Before running the stack, verify the following tools are installed and authentic
 
 ## Installation
 
-From `C:\dev\ghook\claude-gh-hook`:
+From `C:\dev\ghook`:
 
 ```powershell
 bun install
@@ -49,7 +49,7 @@ Add `gh-webhooks` to `mcpServers` in your `~/.claude.json` (on Windows: `%USERPR
   "mcpServers": {
     "gh-webhooks": {
       "command": "bun",
-      "args": ["run", "C:/dev/ghook/claude-gh-hook/gh-mcp.ts"]
+      "args": ["run", "C:/dev/ghook/gh-mcp.ts"]
     }
   }
 }
@@ -74,7 +74,7 @@ Add this block to your global `~/.claude/CLAUDE.md` (or a per-repo `CLAUDE.md`):
 
 1. **Start the Hub daemon** (in its own terminal):
    ```powershell
-   bun run C:\dev\ghook\claude-gh-hook\gh-hub.ts
+   bun run C:\dev\ghook\gh-hub.ts
    ```
 2. **Start `gh webhook forward`** (in another terminal):
    ```powershell
