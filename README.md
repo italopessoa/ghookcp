@@ -40,22 +40,22 @@ bun install
 
 ## Registration
 
-### 1. Register Globally in `~/.claude.json`
+### 1. Register in `~/.claude.json` (Global) or `.mcp.json` (Project)
 
-Add `gh-webhooks` to `mcpServers` in your `~/.claude.json` (on Windows: `%USERPROFILE%\.claude.json`):
+Add `gh-webhooks` to `mcpServers` in your `~/.claude.json` (on Windows: `%USERPROFILE%\.claude.json`) for global use, **or** in `.mcp.json` in the folder you launch Claude Code from for project-level use *(do not put `mcpServers` in `.claude/settings.json`)*:
 
 ```json
 {
   "mcpServers": {
     "gh-webhooks": {
       "command": "bun",
-      "args": ["run", "C:/dev/ghook/gh-mcp.ts"]
+      "args": ["run", "<PATH_TO_REPO>/gh-mcp.ts"]
     }
   }
 }
 ```
 
-*(On macOS/Linux, replace the path with the corresponding POSIX path.)*
+*(Replace `<PATH_TO_REPO>` with your actual cloned path, e.g. `C:/smartx/ghookcp/gh-mcp.ts` on Windows or `/home/you/ghookcp/gh-mcp.ts` on macOS/Linux.)*
 
 ### 2. Add Standing Instructions to `CLAUDE.md`
 
