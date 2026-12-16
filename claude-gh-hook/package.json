@@ -1,0 +1,19 @@
+{
+  "name": "claude-gh-hook",
+  "version": "0.1.0",
+  "description": "Repo- and actor-aware GitHub Webhook MCP Channel for Claude Code",
+  "type": "module",
+  "scripts": {
+    "hub": "bun run gh-hub.ts",
+    "mcp": "bun run gh-mcp.ts",
+    "test": "bun test",
+    "demo": "bun run demo.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.0",
+    "@toon-format/toon": "^0.1.0"
+  },
+  "devDependencies": {
+    "@types/bun": "latest"
+  }
+}
