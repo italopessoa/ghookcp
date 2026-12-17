@@ -303,6 +303,7 @@ const server = Bun.serve({
 
       const extracted = extractAndFilter(eventType, payload);
       if (!extracted) {
+        console.log(`[gh-hub] ignored ${eventType} (${payload.action ?? "-"})`);
         return Response.json({ ok: true, ignored: true });
       }
 
@@ -346,6 +347,10 @@ const server = Bun.serve({
       if (delivered) {
         markDeliveredStmt.run(row.id);
       }
+
+      console.log(
+        `[gh-hub] ${eventType}/${extracted.action} repo=${extracted.repo} actor=${extracted.targetActor} id=${row.id} (${delivered ? "delivered" : "buffered"})`
+      );
 
       return Response.json({ ok: true, id: row.id, delivered });
     }
@@ -473,6 +478,7 @@ const server = Bun.serve({
         }
       }
 
+      console.log(`[gh-hub] drain -> ${drained.length} event(s)`);
       return Response.json({ ok: true, events: drained });
     }
 
