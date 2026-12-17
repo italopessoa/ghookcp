@@ -8,6 +8,9 @@ const HOST = process.env.GH_HUB_HOST ?? "127.0.0.1";
 const TTL_MS = Number(process.env.GH_HUB_TTL_MS ?? 2 * 60 * 60 * 1000);
 const WEBHOOK_SECRET = process.env.GITHUB_WEBHOOK_SECRET ?? "";
 const DB_PATH = process.env.GH_HUB_DB_PATH ?? join(import.meta.dir, "queue.sqlite");
+const ALLOW_SELF =
+  process.argv.includes("--allow-self") ||
+  process.env.GH_HUB_ALLOW_SELF?.toLowerCase() === "true";
 
 interface EventRow {
   id: number;
@@ -150,7 +153,7 @@ function extractAndFilter(eventType: string, payload: Record<string, any>): Extr
       const comment = payload.comment;
       const targetActor: string | undefined = pr?.user?.login;
       if (!targetActor) return null;
-      if (sender && sender.toLowerCase() === targetActor.toLowerCase()) return null;
+      if (!ALLOW_SELF && sender && sender.toLowerCase() === targetActor.toLowerCase()) return null;
       return {
         repo,
         targetActor,
@@ -175,10 +178,10 @@ function extractAndFilter(eventType: string, payload: Record<string, any>): Extr
       if (action !== "created") return null;
       const issue = payload.issue;
       const comment = payload.comment;
-      if (!issue?.pull_request) return null;
+      if (!ALLOW_SELF && !issue?.pull_request) return null;
       const targetActor: string | undefined = issue.user?.login;
       if (!targetActor) return null;
-      if (sender && sender.toLowerCase() === targetActor.toLowerCase()) return null;
+      if (!ALLOW_SELF && sender && sender.toLowerCase() === targetActor.toLowerCase()) return null;
       return {
         repo,
         targetActor,
