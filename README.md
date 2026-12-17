@@ -104,7 +104,7 @@ Add `gh-webhooks` to `mcpServers` in your `~/.claude.json` (on Windows: `%USERPR
 }
 ```
 
-*(Replace `<PATH_TO_REPO>` with your actual cloned path, e.g. `C:/smartx/ghookcp/gh-mcp.ts` on Windows or `/home/you/ghookcp/gh-mcp.ts` on macOS/Linux.)*
+*(Replace `<PATH_TO_REPO>` with your actual cloned path, e.g. `C:/path/to/ghookcp/gh-mcp.ts` on Windows or `/home/you/ghookcp/gh-mcp.ts` on macOS/Linux.)*
 
 ### 2. Add Standing Instructions to `CLAUDE.md`
 
